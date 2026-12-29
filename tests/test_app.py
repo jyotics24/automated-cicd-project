@@ -23,8 +23,8 @@ def test_home_endpoint(client):
     # Confirm Flask returns an HTML page.
     assert response.content_type.startswith("text/html")
 
-    # Confirm the dashboard heading is present.
-    assert b"DevOps Deployment Dashboard" in response.data
+    # Confirm the updated CloudDeploy dashboard is displayed.
+    assert b"Automate. Deploy." in response.data
 
 
 # Verify that the health endpoint reports a healthy application.
