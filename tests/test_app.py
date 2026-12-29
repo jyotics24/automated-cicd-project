@@ -13,18 +13,29 @@ def client():
         yield test_client
 
 
-# Verify that the home endpoint returns a successful response.
+# Verify that the homepage returns the HTML dashboard.
 def test_home_endpoint(client):
     response = client.get("/")
 
+    # Confirm the homepage loads successfully.
     assert response.status_code == 200
-    assert response.json["status"] == "running"
+
+    # Confirm Flask returns an HTML page.
+    assert response.content_type.startswith("text/html")
+
+    # Confirm the dashboard heading is present.
+    assert b"DevOps Deployment Dashboard" in response.data
 
 
 # Verify that the health endpoint reports a healthy application.
 def test_health_endpoint(client):
     response = client.get("/health")
 
+    # Confirm the health endpoint returns HTTP 200.
     assert response.status_code == 200
+
+    # Confirm the application status is healthy.
     assert response.json["status"] == "healthy"
+
+    # Confirm the response includes a timestamp.
     assert "timestamp" in response.json

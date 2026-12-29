@@ -1,0 +1,364 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CloudDeploy | DevOps Dashboard</title>
+
+    <style>
+        /* Main theme and shared styles */
+        :root {
+            --background: #0b1120;
+            --card: #131e32;
+            --border: #24344d;
+            --text: #e8eef8;
+            --muted: #91a1b8;
+            --green: #22c55e;
+            --blue: #38bdf8;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            background: var(--background);
+            color: var(--text);
+            font-family: Arial, sans-serif;
+            min-height: 100vh;
+        }
+
+        /* Navigation */
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 22px 7%;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .logo {
+            font-size: 22px;
+            font-weight: bold;
+            color: var(--blue);
+        }
+
+        nav a {
+            color: var(--muted);
+            text-decoration: none;
+            margin-left: 25px;
+            font-size: 14px;
+        }
+
+        nav a:hover {
+            color: white;
+        }
+
+        /* Main content */
+        main {
+            max-width: 1150px;
+            margin: auto;
+            padding: 55px 25px;
+        }
+
+        .welcome {
+            margin-bottom: 35px;
+        }
+
+        .welcome h1 {
+            font-size: 36px;
+            margin-bottom: 12px;
+        }
+
+        .welcome p {
+            color: var(--muted);
+            line-height: 1.6;
+        }
+
+        /* Application status banner */
+        .status-banner {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 22px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 30px;
+            gap: 15px;
+        }
+
+        .status {
+            color: var(--green);
+            font-weight: bold;
+        }
+
+        .status::before {
+            content: "● ";
+        }
+
+        /* Dashboard cards */
+        .section-title {
+            font-size: 20px;
+            margin-bottom: 18px;
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 18px;
+            margin-bottom: 38px;
+        }
+
+        .card {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 24px;
+        }
+
+        .card .icon {
+            font-size: 25px;
+            margin-bottom: 15px;
+        }
+
+        .card h3 {
+            font-size: 16px;
+            margin-bottom: 10px;
+        }
+
+        .card p {
+            color: var(--muted);
+            font-size: 14px;
+            line-height: 1.6;
+        }
+
+        /* Pipeline */
+        .pipeline {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 12px;
+            margin-bottom: 38px;
+        }
+
+        .pipeline-step {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 20px 12px;
+            text-align: center;
+        }
+
+        .pipeline-step strong {
+            display: block;
+            margin-bottom: 9px;
+            color: var(--blue);
+        }
+
+        .pipeline-step span {
+            color: var(--muted);
+            font-size: 13px;
+        }
+
+        /* Footer */
+        footer {
+            text-align: center;
+            padding: 25px;
+            color: var(--muted);
+            border-top: 1px solid var(--border);
+            font-size: 13px;
+        }
+
+        /* Responsive layout for mobile */
+        @media (max-width: 700px) {
+            header {
+                flex-direction: column;
+                gap: 18px;
+            }
+
+            nav a {
+                margin: 0 8px;
+            }
+
+            .welcome h1 {
+                font-size: 28px;
+            }
+
+            .grid {
+                grid-template-columns: 1fr;
+            }
+
+            .pipeline {
+                grid-template-columns: repeat(2, 1fr);
+            }
+
+            .status-banner {
+                align-items: flex-start;
+                flex-direction: column;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <!-- Website navigation -->
+    <header>
+        <div class="logo">☁ CloudDeploy</div>
+
+        <nav>
+            <a href="/">Dashboard</a>
+            <a href="#pipeline">CI/CD</a>
+            <a href="#infrastructure">Infrastructure</a>
+            <a href="#monitoring">Monitoring</a>
+        </nav>
+    </header>
+
+    <main>
+
+        <!-- Welcome section -->
+        <section class="welcome">
+            <h1>DevOps Deployment Dashboard</h1>
+            <p>
+                Welcome to your automated cloud deployment platform.
+                Build, test and deploy applications with Jenkins,
+                Docker and AWS.
+            </p>
+        </section>
+
+        <!-- Application status -->
+        <section class="status-banner">
+            <div>
+                <h3>Application Status</h3>
+                <p style="color: var(--muted); margin-top: 8px;">
+                    Flask application running on AWS EC2
+                </p>
+            </div>
+
+            <div class="status" id="app-status">Checking...</div>
+        </section>
+
+        <!-- Infrastructure cards -->
+        <h2 class="section-title" id="infrastructure">
+            Cloud Infrastructure
+        </h2>
+
+        <section class="grid">
+
+            <div class="card">
+                <div class="icon">☁️</div>
+                <h3>AWS EC2</h3>
+                <p>Application hosted on an AWS EC2 instance in the Mumbai region.</p>
+            </div>
+
+            <div class="card">
+                <div class="icon">🐳</div>
+                <h3>Docker</h3>
+                <p>Application packaged and deployed using Docker containers.</p>
+            </div>
+
+            <div class="card">
+                <div class="icon">⚙️</div>
+                <h3>Jenkins</h3>
+                <p>Automated build, test and deployment through a Jenkins pipeline.</p>
+            </div>
+
+        </section>
+
+        <!-- CI/CD pipeline -->
+        <h2 class="section-title" id="pipeline">
+            CI/CD Pipeline Workflow
+        </h2>
+
+        <section class="pipeline">
+
+            <div class="pipeline-step">
+                <strong>01 · GitHub</strong>
+                <span>Code Push</span>
+            </div>
+
+            <div class="pipeline-step">
+                <strong>02 · Jenkins</strong>
+                <span>Build & Test</span>
+            </div>
+
+            <div class="pipeline-step">
+                <strong>03 · Docker</strong>
+                <span>Image Build</span>
+            </div>
+
+            <div class="pipeline-step">
+                <strong>04 · AWS EC2</strong>
+                <span>Deployment</span>
+            </div>
+
+        </section>
+
+        <!-- Monitoring -->
+        <h2 class="section-title" id="monitoring">
+            Application Monitoring
+        </h2>
+
+        <section class="grid">
+
+            <div class="card">
+                <div class="icon">💚</div>
+                <h3>Health Check</h3>
+                <p id="health-detail">Checking application health...</p>
+            </div>
+
+            <div class="card">
+                <div class="icon">🔄</div>
+                <h3>Deployment</h3>
+                <p>Automated deployment using GitHub Webhooks and Jenkins.</p>
+            </div>
+
+            <div class="card">
+                <div class="icon">🔒</div>
+                <h3>Infrastructure</h3>
+                <p>AWS infrastructure provisioned and managed using Terraform.</p>
+            </div>
+
+        </section>
+
+    </main>
+
+    <footer>
+        Automated CI/CD Project | Built with Flask, Jenkins, Docker & AWS
+    </footer>
+
+    <script>
+        // Fetch the real application health status.
+        async function checkHealth() {
+            const status = document.getElementById("app-status");
+            const detail = document.getElementById("health-detail");
+
+            try {
+                const response = await fetch("/health");
+
+                if (!response.ok) {
+                    throw new Error("Health check failed");
+                }
+
+                const data = await response.json();
+
+                status.textContent = "Application Running";
+                detail.textContent =
+                    "Healthy · " + data.timestamp;
+
+            } catch (error) {
+                status.textContent = "Unavailable";
+                detail.textContent = "Health check could not be completed.";
+            }
+        }
+
+        // Check immediately and refresh every 30 seconds.
+        checkHealth();
+        setInterval(checkHealth, 30000);
+    </script>
+
+</body>
+</html>
