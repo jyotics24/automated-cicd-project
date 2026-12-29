@@ -1,0 +1,4 @@
+# Flask web framework used to build the application API.
+Flask==3.1.2
+# Pytest is used to run automated application tests.
+pytest==8.3.5
