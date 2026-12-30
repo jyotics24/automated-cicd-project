@@ -11,7 +11,7 @@ resource "aws_security_group" "jenkins" {
     from_port   = 22
     to_port     = 22
     protocol    = "tcp"
-    cidr_blocks = ["223.185.129.108/32"]
+    cidr_blocks = ["223.185.134.12/32"]
   }
 
   # Allow GitHub webhook requests to reach Jenkins.

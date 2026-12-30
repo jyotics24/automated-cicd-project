@@ -1,4 +1,3 @@
-
 pipeline {
     agent any
 
@@ -14,7 +13,7 @@ pipeline {
         IMAGE_NAME = 'automated-cicd-app'
 
         // Private IP address of Application EC2.
-        APP_SERVER = '10.0.1.204'
+        APP_SERVER = '10.0.1.120'
 
         // Jenkins SSH credential ID.
         SSH_CREDENTIAL = 'application-ec2-ssh'
