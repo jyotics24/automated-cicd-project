@@ -13,7 +13,7 @@ def client():
         yield test_client
 
 
-# Verify that the homepage returns the HTML dashboard.
+# Verify that the homepage returns the updated CloudDeploy dashboard.
 def test_home_endpoint(client):
     response = client.get("/")
 
@@ -23,8 +23,13 @@ def test_home_endpoint(client):
     # Confirm Flask returns an HTML page.
     assert response.content_type.startswith("text/html")
 
-    # Confirm the updated CloudDeploy dashboard is displayed.
-    assert b"Automate. Deploy." in response.data
+    # Confirm the CloudDeploy dashboard is displayed.
+    assert b"CloudDeploy" in response.data
+
+    # Confirm the dashboard includes the project workflow.
+    assert b"Jenkins" in response.data
+    assert b"GitHub" in response.data
+    assert b"Terraform" in response.data
 
 
 # Verify that the health endpoint reports a healthy application.
