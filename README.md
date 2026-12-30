@@ -1,114 +1,235 @@
-# 🚀 Automated CI/CD Pipeline on AWS
+# CloudDeploy --- Automated CI/CD Pipeline on AWS
 
-An end-to-end automated CI/CD project that builds, tests, containerizes, and deploys a Python Flask application to AWS EC2 using GitHub Webhooks, Jenkins, Docker, and Terraform.
+An end-to-end DevOps project that automatically tests, containerizes,
+and deploys a Python Flask application to AWS EC2 whenever code is
+pushed to GitHub.
 
-The project demonstrates how a GitHub code push automatically triggers a Jenkins pipeline, which builds and deploys an updated application to AWS EC2 without manual Jenkins build execution.
+The project uses **GitHub Webhooks, Jenkins, Pytest, Docker, SSH/SCP,
+Terraform, and AWS**. A GitHub push to `main` triggers Jenkins
+immediately; no Poll SCM or periodic polling is used.
 
-> **Infrastructure Status:** AWS infrastructure is currently destroyed to avoid ongoing cloud costs. The GitHub repository, local project code, SSH key pair, and Terraform remote state bucket are preserved. The infrastructure can be recreated using Terraform.
+**Repository:** https://github.com/jyotics24/automated-cicd-project\
+**Application:** CloudDeploy DevOps Dashboard\
+**AWS Region:** Asia Pacific (Mumbai), `ap-south-1`
 
----
+------------------------------------------------------------------------
 
-## 🌐 Application Information
+## Project status
 
-**Application:** CloudDeploy Dashboard
+The infrastructure has been provisioned with Terraform and the first
+end-to-end Jenkins deployment completed successfully.
 
-**Homepage:** Available after infrastructure is recreated.
+-   Jenkins build **#1** was started by a GitHub push webhook.
+-   Source checkout and Python dependency installation succeeded.
+-   **2 Pytest tests passed.**
+-   Docker image `automated-cicd-app:1` built successfully.
+-   The image was transferred to the application EC2 instance using SCP.
+-   The application container started successfully.
+-   Jenkins called `/health` and received HTTP 200 with
+    `{"status":"healthy", ...}`.
+-   The running container was independently verified using AWS Systems
+    Manager Run Command.
 
-**Health Check:** `/health`
+The current test deployment endpoints are listed below. Public IP
+addresses can change if instances are replaced or their public IPs
+change.
 
-The application was previously accessible through AWS EC2 on port 5000. A new public IP address will be assigned when the application infrastructure is recreated.
+  ------------------------------------------------------------------------------------------
+  Service                             Current address
+  ----------------------------------- ------------------------------------------------------
+  CloudDeploy application             http://65.2.29.196:5000/
 
----
+  Application health endpoint         http://65.2.29.196:5000/health
 
-## 📌 Project Overview
+  Jenkins                             http://3.110.86.68:8080/
 
-This project implements an automated CI/CD workflow using AWS and DevOps tools.
+  Jenkins pipeline job                http://3.110.86.68:8080/job/automated-cicd-pipeline/
+  ------------------------------------------------------------------------------------------
 
-Whenever a developer pushes code to the GitHub repository:
+**Testing access note:** Port `5000` on the application security group
+was temporarily opened to `0.0.0.0/0` in the AWS Console to test public
+browser access. That temporary manual rule is not represented in the
+Terraform security-group configuration. Remove it after testing, or
+deliberately codify an approved access design in Terraform before
+relying on it. The Flask development server is for this demonstration
+and is not a production WSGI deployment.
 
-1. GitHub sends a webhook notification.
-2. Jenkins automatically starts the pipeline.
-3. Jenkins checks out the latest source code.
-4. Python dependencies are installed.
-5. Pytest executes automated tests.
-6. Docker builds the application image.
-7. The image is transferred to the Application EC2 instance.
-8. Docker deploys the updated Flask application.
-9. Jenkins verifies the application using its health endpoint.
+------------------------------------------------------------------------
 
-The pipeline uses a GitHub webhook for immediate triggering rather than Poll SCM or periodic polling.
+## Project overview
 
----
+The project demonstrates a push-triggered CI/CD process:
 
-## 🏗️ Architecture
+1.  A developer changes application code and pushes to GitHub `main`.
+2.  GitHub sends a push webhook to Jenkins.
+3.  Jenkins checks out the latest repository revision and reads
+    `Jenkinsfile`.
+4.  Jenkins creates a Python virtual environment and installs
+    `requirements.txt`.
+5.  Pytest runs the application tests.
+6.  Jenkins builds a Docker image tagged with the Jenkins build number
+    and `latest`.
+7.  Jenkins exports and compresses the image, then transfers it to the
+    application EC2 instance using SCP.
+8.  Jenkins connects to the application instance over SSH, loads the
+    image, removes the previous container, and starts the updated
+    container.
+9.  Jenkins calls the application's `/health` endpoint and reports
+    success when it receives a healthy response.
 
-```text
+A failed test stops the pipeline before the deployment stages.
+
+## Architecture
+
+``` text
 Developer
-    |
-    | Git Push
-    v
-GitHub Repository
-    |
-    | GitHub Push Webhook
-    v
+   |
+   | git push origin main
+   v
+GitHub repository (main)
+   |
+   | Push webhook
+   v
 Jenkins EC2
-    |
-    | 1. Checkout Source Code
-    | 2. Install Dependencies
-    | 3. Run Pytest
-    | 4. Build Docker Image
-    | 5. Transfer Docker Image
-    v
+   |
+   | Checkout repository / Jenkinsfile
+   | Create Python virtual environment
+   | Install requirements
+   | Run Pytest
+   | Build Docker image
+   | docker save + gzip
+   | SCP image over private network
+   v
 Application EC2
-    |
-    | Docker Container
-    v
-Python Flask Application
-    |
-    | Health Check
-    v
-CloudDeploy Dashboard
+   |
+   | docker load
+   | replace application container
+   | docker run -d
+   v
+CloudDeploy Flask application
+   |
+   | GET /health
+   v
+Jenkins health-check result
 ```
 
-Terraform provisions the AWS infrastructure, while Amazon S3 stores the remote Terraform state separately.
+### AWS network layout
 
----
+The Terraform configuration creates a VPC and subnet, internet gateway
+and route table, security groups, IAM roles/instance profiles, and two
+EC2 instances:
 
-## 🛠️ Technologies Used
+-   **Jenkins EC2:** hosts Jenkins and runs the pipeline.
+-   **Application EC2:** receives and runs the Dockerized Flask
+    application.
 
-| Technology | Purpose |
-|---|---|
-| AWS EC2 | Jenkins and application hosting |
-| AWS VPC | Network infrastructure |
-| AWS IAM | Access management |
-| AWS S3 | Terraform remote state |
-| Terraform | Infrastructure as Code |
-| Jenkins | CI/CD automation |
-| GitHub | Source code management |
-| GitHub Webhooks | Automatic pipeline triggering |
-| Docker | Application containerization |
-| Python | Application development |
-| Flask | Web application framework |
-| Pytest | Automated testing |
-| SSH / SCP | Secure server communication and image transfer |
-| Linux | Server administration |
+The application server's private address used by the current Jenkinsfile
+is `10.0.1.120`. Jenkins connects to it over the VPC network. SSH key
+material for application deployment is stored in Jenkins Credentials,
+not in the repository.
 
----
+------------------------------------------------------------------------
 
-## 📂 Project Structure
+## Complete CI/CD workflow
 
-```text
+  -----------------------------------------------------------------------
+  Stage                   What happens            Main tools
+  ----------------------- ----------------------- -----------------------
+  1\. Source control      Commit and push         Git, GitHub
+                          application changes to  
+                          `main`                  
+
+  2\. Trigger             GitHub push event       GitHub Webhook
+                          notifies Jenkins        
+
+  3\. Checkout            Jenkins retrieves the   Jenkins, Git
+                          latest source revision  
+
+  4\. Dependencies        Creates `.venv` and     Python, pip
+                          installs                
+                          `requirements.txt`      
+
+  5\. Tests               Runs homepage and       Pytest
+                          health endpoint tests   
+
+  6\. Image build         Builds and tags the     Docker, Dockerfile
+                          application container   
+                          image                   
+
+  7\. Image transfer      Exports, compresses,    Docker, gzip, SCP, SSH
+                          and copies image to app 
+                          EC2                     
+
+  8\. Deployment          Loads image and         Docker, SSH
+                          replaces the running    
+                          container               
+
+  9\. Verification        Calls `/health` and     curl, Flask
+                          checks for a successful 
+                          response                
+  -----------------------------------------------------------------------
+
+The Jenkins job uses **GitHub hook trigger for GITScm polling**, which
+is the webhook-trigger integration. The project does not use the Jenkins
+**Poll SCM** schedule or **Build periodically**.
+
+## Technology stack
+
+  -----------------------------------------------------------------------
+  Technology                          Role in this project
+  ----------------------------------- -----------------------------------
+  AWS EC2                             Separate Jenkins and application
+                                      servers
+
+  AWS VPC                             Isolated network for project
+                                      resources
+
+  AWS Security Groups                 Instance-level network access rules
+
+  AWS IAM                             Instance roles and permissions
+
+  AWS Systems Manager (SSM)           Remote command execution and
+                                      instance management
+
+  Amazon S3                           Terraform remote state storage
+
+  Terraform                           Infrastructure as Code
+
+  Jenkins                             CI/CD orchestration
+
+  Git and GitHub                      Source control and repository
+                                      hosting
+
+  GitHub Webhooks                     Immediate push-event notification
+                                      to Jenkins
+
+  Python                              Application and test language
+
+  Flask                               Web application framework
+
+  Pytest                              Automated application tests
+
+  Docker                              Application image and container
+                                      runtime
+
+  SSH / SCP                           Secure
+                                      Jenkins-to-application-server
+                                      access and image transfer
+
+  Ubuntu Linux                        EC2 operating system
+  -----------------------------------------------------------------------
+
+## Repository structure
+
+``` text
 automated-cicd-project/
-│
 ├── app/
 │   ├── app.py
 │   ├── static/
 │   └── templates/
 │       └── index.html
-│
 ├── tests/
 │   └── test_app.py
-│
 ├── terraform/
 │   ├── bootstrap/
 │   └── infrastructure/
@@ -119,7 +240,6 @@ automated-cicd-project/
 │       ├── providers.tf
 │       ├── sg.tf
 │       └── vpc.tf
-│
 ├── Dockerfile
 ├── Jenkinsfile
 ├── requirements.txt
@@ -127,357 +247,395 @@ automated-cicd-project/
 └── .gitignore
 ```
 
----
+## CloudDeploy dashboard
 
-## ⚙️ CI/CD Pipeline Stages
+The Flask homepage is a project dashboard that describes the deployment
+and its components. It includes:
 
-### 1. Source Code Management
+-   Project introduction and links to the GitHub repository.
+-   CI/CD workflow overview and detailed stages.
+-   Technology stack used in the implementation.
+-   Project operations and capabilities.
+-   AWS, Docker, Jenkins, and Terraform information.
+-   Live application health status using the Flask `/health` endpoint.
+-   Periodic health refresh in the browser.
 
-GitHub stores the application source code in the `main` branch.
-
-### 2. Webhook Trigger
-
-GitHub Webhooks notify Jenkins whenever code is pushed to the repository.
-
-### 3. Checkout
-
-Jenkins retrieves the latest source code from GitHub.
-
-### 4. Install Dependencies
-
-Python dependencies are installed from `requirements.txt`.
-
-### 5. Automated Testing
-
-Pytest executes application tests to verify functionality. Deployment stops if tests fail.
-
-### 6. Docker Image Build
-
-Jenkins builds a Docker image containing the Flask application and tags it with the Jenkins build number and `latest`.
-
-### 7. Image Transfer
-
-The Docker image is transferred to Application EC2 using SSH/SCP.
-
-### 8. Application Deployment
-
-Jenkins connects to the Application EC2 instance, loads the Docker image, replaces the previous container, and starts the updated application.
-
-### 9. Health Check
-
-Jenkins checks the Flask `/health` endpoint and verifies successful deployment.
-
----
-
-## ☁️ AWS Infrastructure
-
-The AWS infrastructure is provisioned and managed using Terraform.
-
-Infrastructure components include:
-
-- Custom AWS VPC.
-- Public subnet.
-- Internet Gateway.
-- Route table.
-- Jenkins EC2 instance.
-- Application EC2 instance.
-- Security groups.
-- IAM roles and instance profiles.
-- Amazon S3 remote Terraform state.
-- Native S3 state locking.
-
-**AWS Region:** Asia Pacific (Mumbai) – `ap-south-1`
-
-### Terraform Remote State
-
-Terraform uses Amazon S3 to store infrastructure state remotely.
-
-| Configuration | Value |
-|---|---|
-| S3 Bucket | `automated-cicd-tfstate-005499952246` |
-| Region | `ap-south-1` |
-| State Key | `infrastructure/terraform.tfstate` |
-| Encryption | Enabled |
-| State Locking | Native S3 lockfile |
-
-The remote state bucket is preserved independently of the infrastructure resources.
-
----
-
-## 🖥️ CloudDeploy Dashboard
-
-The Flask application provides a responsive DevOps dashboard.
-
-Dashboard features:
-
-- Modern dark-themed interface.
-- Application availability status.
-- AWS EC2 infrastructure information.
-- Docker containerization information.
-- Jenkins CI/CD automation information.
-- Terraform infrastructure information.
-- GitHub-to-AWS deployment workflow.
-- Live application health checks.
-- Automatic health status refresh every 30 seconds.
-
----
-
-## 🔗 Application Endpoints
+## Application endpoints
 
 ### Homepage
 
-```text
-http://<APPLICATION_PUBLIC_IP>:5000/
+``` text
+GET /
 ```
 
-Displays the CloudDeploy DevOps dashboard.
+Displays the CloudDeploy dashboard.
 
-### Health Check
+### Health endpoint
 
-```text
-http://<APPLICATION_PUBLIC_IP>:5000/health
+``` text
+GET /health
 ```
 
-Returns the application health status and timestamp in JSON format.
+Returns a JSON response similar to:
 
-Example response:
-
-```json
+``` json
 {
-    "status": "healthy",
-    "timestamp": "<UTC_TIMESTAMP>"
+  "status": "healthy",
+  "timestamp": "UTC timestamp"
 }
 ```
 
-Replace `<APPLICATION_PUBLIC_IP>` with the public IP address assigned to the newly created Application EC2 instance.
+The timestamp is generated by the application. Jenkins uses this
+endpoint after deployment to verify that the new container responds.
 
----
+------------------------------------------------------------------------
 
-## 🧪 Automated Testing
+## Running locally
 
-Run the application tests locally:
+### 1. Clone the repository
 
-```bash
-python -m pytest -v
-```
-
-Current test coverage:
-
-- Homepage response and HTML content.
-- Application health endpoint.
-
-**Previously verified test result: 2 tests passed.**
-
----
-
-## 🐳 Docker
-
-Build the Docker image locally:
-
-```bash
-docker build -t automated-cicd-app .
-```
-
-Run the Docker container:
-
-```bash
-docker run -d -p 5000:5000 --name automated-cicd-container automated-cicd-app
-```
-
-Verify the application:
-
-```text
-http://127.0.0.1:5000/
-```
-
----
-
-## 🚀 Deployment Verification
-
-The pipeline was previously tested successfully.
-
-Verified functionality included:
-
-- GitHub push automatically triggered Jenkins.
-- Source code checkout completed.
-- Python dependencies installed successfully.
-- Two automated tests passed.
-- Docker image built successfully.
-- Image transferred to Application EC2.
-- Updated Flask application deployed successfully.
-- Health endpoint returned HTTP 200.
-- Jenkins pipeline completed with `SUCCESS`.
-
-The infrastructure is currently destroyed, so these deployment endpoints are not currently active. The pipeline must be rebuilt and tested again after provisioning new AWS resources.
-
----
-
-## 🔐 Security and Access
-
-The project uses the following security mechanisms:
-
-- AWS Security Groups to control network access.
-- IAM roles and instance profiles for AWS resource permissions.
-- SSH key-based authentication between Jenkins and Application EC2.
-- Jenkins Credentials Store to securely store the deployment private key.
-- SSH Agent plugin to make the SSH credential available during deployment.
-- Amazon S3 remote Terraform state with encryption and native state locking.
-
-### SSH Authentication Workflow
-
-1. The private SSH key is stored in Jenkins Credentials.
-2. The matching public key is configured in the Application EC2 user's `authorized_keys`.
-3. Jenkins SSH Agent makes the credential available to SSH/SCP commands.
-4. Jenkins authenticates with the Application EC2 instance.
-5. SCP transfers the Docker image.
-6. SSH executes the deployment commands.
-
-**Security improvements recommended for the next deployment:**
-
-- Restrict Jenkins access to trusted IP addresses or a VPN.
-- Configure HTTPS for Jenkins.
-- Configure and validate a GitHub webhook secret.
-- Avoid exposing Flask's development server directly to the public internet.
-- Restrict application access to required network sources.
-- Keep SSH private keys and AWS credentials out of GitHub.
-- Consider Amazon ECR for Docker image storage.
-
----
-
-## 🔄 Rebuilding the Infrastructure
-
-The infrastructure can be recreated using the existing Terraform configuration and GitHub repository.
-
-### 1. Clone the repository (if needed)
-
-```bash
+``` bash
 git clone https://github.com/jyotics24/automated-cicd-project.git
-
 cd automated-cicd-project
 ```
 
-### 2. Verify AWS access
+### 2. Create and activate a virtual environment
 
-```bash
-aws sts get-caller-identity --profile cicd-terraform-user
+On Linux or Git Bash:
+
+``` bash
+python3 -m venv .venv
+source .venv/bin/activate
 ```
 
-### 3. Initialize Terraform
+On Windows PowerShell:
 
-```bash
+``` powershell
+py -m venv .venv
+.venv\Scripts\Activate.ps1
+```
+
+### 3. Install dependencies
+
+``` bash
+python -m pip install -r requirements.txt
+```
+
+### 4. Run tests
+
+``` bash
+python -m pytest -v
+```
+
+The current test suite checks the homepage and health endpoint. The last
+Jenkins run reported **2 passed**.
+
+### 5. Start the Flask application
+
+``` bash
+python app/app.py
+```
+
+Open:
+
+``` text
+http://127.0.0.1:5000/
+```
+
+------------------------------------------------------------------------
+
+## Docker usage
+
+Build the image:
+
+``` bash
+docker build -t automated-cicd-app:local .
+```
+
+Run the container:
+
+``` bash
+docker run -d \
+  --name automated-cicd-container \
+  --restart unless-stopped \
+  -p 5000:5000 \
+  automated-cicd-app:local
+```
+
+Check the container:
+
+``` bash
+docker ps
+docker logs --tail 50 automated-cicd-container
+```
+
+Test the health endpoint:
+
+``` bash
+curl http://127.0.0.1:5000/health
+```
+
+Stop and remove the local container when finished:
+
+``` bash
+docker rm -f automated-cicd-container
+```
+
+------------------------------------------------------------------------
+
+## Terraform and AWS infrastructure
+
+Terraform manages the project's AWS networking, security groups, IAM
+roles/instance profiles, and EC2 instances. The infrastructure
+configuration is under `terraform/infrastructure`.
+
+The current S3 backend configuration uses:
+
+  Setting         Value
+  --------------- ------------------------------------
+  Region          `ap-south-1`
+  State key       `infrastructure/terraform.tfstate`
+  State storage   Amazon S3
+  State locking   Native S3 lockfile
+  Encryption      Enabled
+
+The configured bucket name is `automated-cicd-tfstate-005499952246`.
+
+### Prerequisites
+
+Before running Terraform, configure:
+
+-   Terraform CLI.
+-   AWS CLI.
+-   An AWS account with permissions required by the Terraform
+    configuration.
+-   An AWS CLI profile named `cicd-terraform-user`, or update the
+    commands to use your own profile.
+-   The SSH public key file expected by `key_pair.tf` at
+    `~/.ssh/automated-cicd-project-key.pub`.
+
+Never commit the matching private key, AWS access keys, Terraform state,
+or secret values to GitHub.
+
+### Initialize and validate
+
+From the repository root:
+
+``` bash
 cd terraform/infrastructure
-
 terraform init
-```
-
-### 4. Validate the configuration
-
-```bash
 terraform validate
-```
-
-### 5. Review the infrastructure plan
-
-```bash
 terraform plan
 ```
 
-Review the proposed AWS resources and estimated costs before proceeding.
+Review the complete plan before applying. Pay particular attention to
+EC2 replacement, security-group ingress, IAM permissions, and estimated
+AWS charges.
 
-### 6. Provision the infrastructure
+### Provision resources
 
-```bash
+``` bash
 terraform apply
 ```
 
-Review the Terraform execution plan and confirm only when the proposed resources are correct.
+Confirm only after reviewing the plan and verifying the proposed
+resources are correct. After provisioning, retrieve the new instance IP
+addresses from Terraform outputs or the AWS Console and update the
+Jenkinsfile and Jenkins/GitHub configuration as needed.
 
-### 7. Reconfigure Jenkins and GitHub Webhook
+### Terraform remote state
 
-After Jenkins is installed:
+The S3 backend is configured in `backend.tf`. Keep the remote state
+bucket separate from the infrastructure resources managed by the main
+configuration. Do not delete the state bucket when cleaning up EC2 and
+networking resources if you intend to reuse the existing backend.
 
-- Recreate the Jenkins credentials.
-- Recreate the `automated-cicd-pipeline` job.
-- Configure Pipeline script from SCM.
-- Configure the GitHub push webhook using the new Jenkins public IP.
-- Enable the GitHub hook trigger.
-- Do not configure Poll SCM or Build periodically.
+------------------------------------------------------------------------
 
-### 8. Test the deployment
+## Jenkins and GitHub webhook setup
 
-Push a new commit to GitHub:
+### Jenkins pipeline job
 
-```bash
-git add .
+Create a Jenkins Pipeline job named:
 
-git commit -m "Test automated deployment"
+``` text
+automated-cicd-pipeline
+```
 
+Configure:
+
+  -----------------------------------------------------------------------------------------------
+  Setting                             Value
+  ----------------------------------- -----------------------------------------------------------
+  Definition                          Pipeline script from SCM
+
+  SCM                                 Git
+
+  Repository URL                      `https://github.com/jyotics24/automated-cicd-project.git`
+
+  Branch specifier                    `*/main`
+
+  Script path                         `Jenkinsfile`
+
+  Build trigger                       GitHub hook trigger for GITScm polling
+  -----------------------------------------------------------------------------------------------
+
+Do not enable **Poll SCM** or **Build periodically**.
+
+The Jenkins controller requires Git, Docker access for the Jenkins user,
+and the SSH Agent plugin. Store the application EC2 SSH private key in
+Jenkins Credentials with the credential ID expected by the Jenkinsfile
+(`application-ec2-ssh`).
+
+### GitHub webhook
+
+In the GitHub repository, open **Settings → Webhooks → Add webhook**.
+
+For the current Jenkins public address, the payload URL format is:
+
+``` text
+http://<JENKINS_PUBLIC_IP>:8080/github-webhook/
+```
+
+Set content type to `application/json`, select **Just the push event**,
+and keep the webhook active. When Jenkins is recreated, update the URL
+to its new public IP. For a long-lived deployment, use a secured HTTPS
+endpoint and configure a webhook secret.
+
+------------------------------------------------------------------------
+
+## Push a change and deploy automatically
+
+Make a change in the project, then stage only the intended files. For
+example, after editing the dashboard:
+
+``` bash
+git status --short
+git add app/templates/index.html
+git commit -m "Update CloudDeploy dashboard"
 git push origin main
 ```
 
-Verify the Jenkins pipeline and application health endpoint.
+GitHub sends the push event to Jenkins. Open the Jenkins pipeline job
+and inspect the new build's Console Output.
 
----
+A successful deployment should show:
 
-## 💰 AWS Cost Management and Cleanup
+-   GitHub push trigger.
+-   Checkout of the latest `main` commit.
+-   Dependency installation.
+-   Passing Pytest tests.
+-   Docker image build.
+-   Successful image transfer.
+-   Successful container deployment.
+-   A passing `/health` check.
+-   `Finished: SUCCESS`.
 
-AWS infrastructure can be destroyed when the project is not in use to avoid unnecessary EC2 charges.
+Do not use `git add .` blindly. Check `git status` first and never stage
+SSH keys, `.tfstate` files, saved plan files, credentials, or local
+environment files.
 
-Generate and review the destruction plan:
+------------------------------------------------------------------------
 
-```bash
+## Deployment troubleshooting
+
+### Check the application container
+
+Use AWS Systems Manager Run Command on the application EC2 instance:
+
+``` bash
+sudo docker ps
+sudo docker logs --tail 50 automated-cicd-container
+```
+
+### Check the health endpoint from the Jenkins server
+
+``` bash
+curl --fail --silent --show-error http://10.0.1.120:5000/health
+```
+
+The private IP above is the current application EC2 address and may
+change after infrastructure recreation.
+
+### Common failure points
+
+-   **Webhook did not trigger Jenkins:** check GitHub Recent Deliveries,
+    the webhook URL, Jenkins reachability, and the GitHub hook trigger
+    setting.
+-   **Tests failed:** inspect the Pytest output and fix the application
+    or test before deployment.
+-   **Docker command failed on Jenkins:** verify Docker is running and
+    the Jenkins user has Docker socket permissions.
+-   **SCP/SSH failed:** verify the Jenkins credential ID, SSH Agent
+    plugin, app EC2 key pair, private IP, and security-group rules.
+-   **Health check failed:** inspect the application container logs and
+    verify the app is listening on port `5000`.
+
+------------------------------------------------------------------------
+
+## Security notes
+
+-   Keep SSH private keys and AWS credentials out of source control.
+-   Use IAM roles and least-privilege permissions for EC2 workloads.
+-   Restrict SSH access to trusted sources.
+-   Keep the application port private except when temporary public
+    testing is explicitly required.
+-   The current public port `5000` test rule was added manually in the
+    AWS Console and is not part of Terraform. Remove it after testing or
+    manage an intentionally approved rule through Terraform.
+-   Jenkins is currently accessed over HTTP on port `8080`; use HTTPS
+    and restrict access for a production deployment.
+-   The current Flask container runs the built-in development server.
+    Use a production WSGI server such as Gunicorn and
+    HTTPS/reverse-proxy infrastructure before production use.
+-   Review Terraform plans before applying or destroying resources.
+
+## AWS cost management and cleanup
+
+EC2 instances and other AWS resources can incur charges while running.
+When the project is no longer needed, review the Terraform destroy plan:
+
+``` bash
+cd terraform/infrastructure
 terraform plan -destroy
 ```
 
-If the plan contains only the intended project resources, execute:
+If the plan contains only the intended project resources, destroy them:
 
-```bash
+``` bash
 terraform destroy
 ```
 
-Verify that Terraform no longer tracks infrastructure resources:
+Check remaining billable resources in the AWS Billing console, including
+snapshots, unattached volumes, public IPv4 addresses, and resources not
+managed by this Terraform state. The separately retained S3 backend
+bucket can continue to incur storage and request charges.
 
-```bash
-terraform state list
-```
+------------------------------------------------------------------------
 
-An empty result indicates that no infrastructure resources remain in this Terraform state.
+## Future improvements
 
-Verify that the remote S3 state bucket is preserved:
+-   Replace Flask's development server with Gunicorn.
+-   Add HTTPS and a custom domain.
+-   Configure a secure reverse proxy or Application Load Balancer.
+-   Add CloudWatch logs, alarms, and notifications.
+-   Consider Amazon ECR for image storage.
+-   Add deployment rollback and stronger release validation.
+-   Expand automated test coverage and security scanning.
+-   Secure Jenkins and GitHub webhook communication.
 
-```bash
-aws s3api head-bucket \
-  --bucket automated-cicd-tfstate-005499952246 \
-  --profile cicd-terraform-user \
-  --region ap-south-1
-```
+------------------------------------------------------------------------
 
-**Important:** Check the AWS Billing console for separately billable resources such as snapshots, retained volumes, Elastic IP addresses, NAT gateways, and other resources outside the Terraform state.
-
-The S3 state bucket is intentionally preserved so the infrastructure can be recreated later. It may continue to incur small storage and request charges.
-
----
-
-## 🔮 Future Improvements
-
-- Configure Amazon CloudWatch log collection.
-- Configure CloudWatch alarms and notifications.
-- Configure HTTPS and a custom domain.
-- Improve application monitoring.
-- Integrate Amazon ECR for Docker image storage.
-- Strengthen infrastructure security.
-- Implement more comprehensive automated testing.
-
----
-
-## 👨‍💻 Author
+## Author
 
 **Jyotiprakash Khuntia**
 
-GitHub: https://github.com/jyotics24
+-   GitHub profile: https://github.com/jyotics24
+-   Project repository:
+    https://github.com/jyotics24/automated-cicd-project
 
-Repository: https://github.com/jyotics24/automated-cicd-project
+------------------------------------------------------------------------
 
----
-
-Built to demonstrate practical DevOps skills in AWS, Terraform, Jenkins, Docker, GitHub Webhooks, Python, Flask, SSH automation, and automated deployment.
+Built to demonstrate practical DevOps skills in AWS, Terraform, Jenkins,
+Docker, GitHub Webhooks, Python, Flask, Pytest, Linux, and automated
+application deployment.
